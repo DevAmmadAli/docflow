@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Share2, UserPlus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { emit, DOCUMENTS_CHANGED } from "@/lib/events";
-import type { DocumentShareInfo } from "@/types";
+import type { DocumentShareInfo, Permission } from "@/types";
 
 interface ShareDialogProps {
   documentId: string;
@@ -32,9 +32,9 @@ export function ShareDialog({
 }: ShareDialogProps) {
   const { users, currentUser } = useCurrentUser();
   const [open, setOpen] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [sharingUserId, setSharingUserId] = useState<string | null>(null);
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
-  // Users that can be shared with (not owner, not already shared)
   const availableUsers = useMemo(() => {
     const sharedUserIds = new Set(shares.map((s) => s.userId));
     return users.filter((u) => u.id !== ownerId && !sharedUserIds.has(u.id));
@@ -42,13 +42,13 @@ export function ShareDialog({
 
   const isOwner = currentUser?.id === ownerId;
 
-  const shareWith = async (userId: string) => {
-    setSharing(true);
+  const shareWith = async (userId: string, permission: Permission = "edit") => {
+    setSharingUserId(userId);
     try {
       const res = await fetch(`/api/documents/${documentId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, permission: "edit" }),
+        body: JSON.stringify({ userId, permission }),
       });
       if (!res.ok) {
         const data = await res.json();
@@ -60,11 +60,27 @@ export function ShareDialog({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to share");
     } finally {
-      setSharing(false);
+      setSharingUserId(null);
+    }
+  };
+
+  const updatePermission = async (userId: string, permission: Permission) => {
+    try {
+      const res = await fetch(`/api/documents/${documentId}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, permission }),
+      });
+      if (!res.ok) throw new Error();
+      toast.success("Permission updated");
+      onSharesChange();
+    } catch {
+      toast.error("Failed to update permission");
     }
   };
 
   const removeShare = async (userId: string) => {
+    setRemovingUserId(userId);
     try {
       const res = await fetch(`/api/documents/${documentId}/share`, {
         method: "DELETE",
@@ -77,6 +93,8 @@ export function ShareDialog({
       onSharesChange();
     } catch {
       toast.error("Failed to remove access");
+    } finally {
+      setRemovingUserId(null);
     }
   };
 
@@ -88,9 +106,7 @@ export function ShareDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={<Button variant="outline" size="sm" />}
-      >
+      <DialogTrigger render={<Button variant="outline" size="sm" />}>
         <Share2 className="h-4 w-4 mr-1" />
         Share
       </DialogTrigger>
@@ -99,7 +115,6 @@ export function ShareDialog({
           <DialogTitle>Share Document</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          {/* Current shares */}
           <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               People with access
@@ -135,15 +150,38 @@ export function ShareDialog({
                     {share.user.name}
                   </p>
                 </div>
-                <Badge variant="outline">{share.permission}</Badge>
+                {isOwner ? (
+                  <select
+                    value={share.permission}
+                    onChange={(e) =>
+                      updatePermission(
+                        share.userId,
+                        e.target.value as Permission
+                      )
+                    }
+                    className="text-xs border rounded px-2 py-1 bg-background"
+                  >
+                    <option value="edit">Can edit</option>
+                    <option value="view">Can view</option>
+                  </select>
+                ) : (
+                  <Badge variant="outline">
+                    {share.permission === "edit" ? "Can edit" : "Can view"}
+                  </Badge>
+                )}
                 {isOwner && (
                   <Button
                     variant="ghost"
                     size="sm"
                     className="h-7 w-7 p-0"
                     onClick={() => removeShare(share.userId)}
+                    disabled={removingUserId === share.userId}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    {removingUserId === share.userId ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <X className="h-3.5 w-3.5" />
+                    )}
                   </Button>
                 )}
               </div>
@@ -176,9 +214,9 @@ export function ShareDialog({
                     variant="outline"
                     size="sm"
                     onClick={() => shareWith(user.id)}
-                    disabled={sharing}
+                    disabled={sharingUserId === user.id}
                   >
-                    {sharing ? (
+                    {sharingUserId === user.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <UserPlus className="h-3.5 w-3.5" />

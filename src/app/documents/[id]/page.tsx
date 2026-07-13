@@ -5,16 +5,21 @@ import { useParams } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { DocEditor } from "@/features/editor/editor";
 import { ShareDialog } from "@/features/sharing/share-dialog";
+import { ImportDialog } from "@/features/upload/import-dialog";
 import type { DocumentInfo } from "@/types";
 import { toast } from "sonner";
+import { emit, DOCUMENTS_CHANGED } from "@/lib/events";
 import { Check, Loader2 } from "lucide-react";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 export default function DocumentPage() {
   const { id } = useParams<{ id: string }>();
+  const { currentUser } = useCurrentUser();
   const [doc, setDoc] = useState<DocumentInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState("");
+  const [editorKey, setEditorKey] = useState(0);
   const saveTimeout = useRef<ReturnType<typeof setTimeout>>(null);
 
   const fetchDocument = useCallback(async () => {
@@ -51,6 +56,16 @@ export default function DocumentPage() {
     return () => { cancelled = true; };
   }, [id]);
 
+  // Determine permission for current user
+  const permission = (() => {
+    if (!doc || !currentUser) return "view";
+    if (doc.ownerId === currentUser.id) return "edit";
+    const share = doc.shares?.find((s) => s.userId === currentUser.id);
+    return share?.permission ?? "view";
+  })();
+
+  const canEdit = permission === "edit";
+
   const saveDocument = useCallback(
     async (updates: { title?: string; content?: unknown }) => {
       setSaving(true);
@@ -61,6 +76,8 @@ export default function DocumentPage() {
           body: JSON.stringify(updates),
         });
         if (!res.ok) throw new Error();
+        // If title changed, refresh sidebar
+        if (updates.title) emit(DOCUMENTS_CHANGED);
       } catch {
         toast.error("Failed to save");
       } finally {
@@ -71,6 +88,7 @@ export default function DocumentPage() {
   );
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canEdit) return;
     const newTitle = e.target.value;
     setTitle(newTitle);
     if (saveTimeout.current) clearTimeout(saveTimeout.current);
@@ -85,6 +103,11 @@ export default function DocumentPage() {
     },
     [saveDocument]
   );
+
+  const handleImported = useCallback(async () => {
+    await fetchDocument();
+    setEditorKey((k) => k + 1);
+  }, [fetchDocument]);
 
   return (
     <div className="flex h-full">
@@ -104,11 +127,18 @@ export default function DocumentPage() {
               <input
                 value={title}
                 onChange={handleTitleChange}
-                className="text-lg font-medium bg-transparent outline-none flex-1 min-w-0"
+                readOnly={!canEdit}
+                className={`text-lg font-medium bg-transparent outline-none flex-1 min-w-0 ${
+                  !canEdit ? "cursor-default" : ""
+                }`}
                 placeholder="Untitled Document"
               />
               <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
-                {saving ? (
+                {!canEdit ? (
+                  <span className="text-xs bg-muted px-2 py-0.5 rounded">
+                    View only
+                  </span>
+                ) : saving ? (
                   <span className="flex items-center gap-1">
                     <Loader2 className="h-3 w-3 animate-spin" />
                     Saving...
@@ -120,6 +150,13 @@ export default function DocumentPage() {
                   </span>
                 )}
               </div>
+              {canEdit && (
+                <ImportDialog
+                  documentId={doc.id}
+                  ownerId={doc.ownerId}
+                  onImported={handleImported}
+                />
+              )}
               <ShareDialog
                 documentId={doc.id}
                 ownerId={doc.ownerId}
@@ -127,7 +164,12 @@ export default function DocumentPage() {
                 onSharesChange={fetchDocument}
               />
             </header>
-            <DocEditor content={doc.content} onSave={handleContentSave} />
+            <DocEditor
+              key={editorKey}
+              content={doc.content}
+              onSave={handleContentSave}
+              editable={canEdit}
+            />
           </>
         )}
       </main>
