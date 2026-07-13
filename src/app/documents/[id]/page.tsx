@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { DocEditor } from "@/features/editor/editor";
+import { ShareDialog } from "@/features/sharing/share-dialog";
 import type { DocumentInfo } from "@/types";
 import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
@@ -15,6 +16,20 @@ export default function DocumentPage() {
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState("");
   const saveTimeout = useRef<ReturnType<typeof setTimeout>>(null);
+
+  const fetchDocument = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/documents/${id}`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setDoc(data);
+      setTitle(data.title);
+    } catch {
+      toast.error("Failed to load document");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,6 +120,12 @@ export default function DocumentPage() {
                   </span>
                 )}
               </div>
+              <ShareDialog
+                documentId={doc.id}
+                ownerId={doc.ownerId}
+                shares={doc.shares ?? []}
+                onSharesChange={fetchDocument}
+              />
             </header>
             <DocEditor content={doc.content} onSave={handleContentSave} />
           </>
