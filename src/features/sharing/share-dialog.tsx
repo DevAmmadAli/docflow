@@ -14,6 +14,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Share2, UserPlus, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { emit, DOCUMENTS_CHANGED } from "@/lib/events";
 import type { DocumentShareInfo } from "@/types";
 
 interface ShareDialogProps {
@@ -54,6 +55,7 @@ export function ShareDialog({
         throw new Error(data.error || "Failed to share");
       }
       toast.success("Document shared");
+      emit(DOCUMENTS_CHANGED);
       onSharesChange();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to share");
@@ -71,6 +73,7 @@ export function ShareDialog({
       });
       if (!res.ok) throw new Error();
       toast.success("Access removed");
+      emit(DOCUMENTS_CHANGED);
       onSharesChange();
     } catch {
       toast.error("Failed to remove access");

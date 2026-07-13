@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Upload, FileUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { emit, DOCUMENTS_CHANGED } from "@/lib/events";
 
 const ACCEPTED = ".txt,.md,.docx";
 
@@ -65,6 +66,7 @@ export function UploadDialog() {
       toast.success(`"${selectedFile.name}" uploaded successfully`);
       setOpen(false);
       setSelectedFile(null);
+      emit(DOCUMENTS_CHANGED);
       router.push(`/documents/${doc.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Upload failed");

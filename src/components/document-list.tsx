@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { on, DOCUMENTS_CHANGED } from "@/lib/events";
 import type { DocumentInfo } from "@/types";
-import { FileText, Trash2, Plus } from "lucide-react";
+import { FileText, Trash2, Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRouter, useParams } from "next/navigation";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ export function DocumentList() {
   const [owned, setOwned] = useState<DocumentInfo[]>([]);
   const [shared, setShared] = useState<DocumentInfo[]>([]);
   const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const router = useRouter();
   const params = useParams();
   const activeId = params?.id as string | undefined;
@@ -32,6 +34,7 @@ export function DocumentList() {
     }
   }, [currentUser]);
 
+  // Initial load
   useEffect(() => {
     if (!currentUser) return;
     let cancelled = false;
@@ -53,8 +56,16 @@ export function DocumentList() {
     return () => { cancelled = true; };
   }, [currentUser]);
 
+  // Listen for document changes from other components
+  useEffect(() => {
+    return on(DOCUMENTS_CHANGED, () => {
+      fetchDocuments();
+    });
+  }, [fetchDocuments]);
+
   const createDocument = async () => {
     if (!currentUser) return;
+    setCreating(true);
     try {
       const res = await fetch("/api/documents", {
         method: "POST",
@@ -62,10 +73,13 @@ export function DocumentList() {
         body: JSON.stringify({ ownerId: currentUser.id }),
       });
       const doc = await res.json();
+      toast.success("Document created");
       await fetchDocuments();
       router.push(`/documents/${doc.id}`);
     } catch {
       toast.error("Failed to create document");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -89,19 +103,30 @@ export function DocumentList() {
         variant="outline"
         size="sm"
         className="w-full justify-start gap-2 mb-2"
+        disabled={creating}
       >
-        <Plus className="h-4 w-4" />
+        {creating ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Plus className="h-4 w-4" />
+        )}
         New Document
       </Button>
 
-      {loading && (
-        <p className="text-xs text-muted-foreground px-2 py-2">Loading...</p>
+      {loading && owned.length === 0 && shared.length === 0 && (
+        <div className="flex items-center justify-center py-8">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        </div>
       )}
 
       {!loading && owned.length === 0 && shared.length === 0 && (
-        <p className="text-sm text-muted-foreground px-2 py-8 text-center">
-          No documents yet
-        </p>
+        <div className="text-center py-8 px-2">
+          <FileText className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
+          <p className="text-sm text-muted-foreground">No documents yet</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Create one or upload a file to get started
+          </p>
+        </div>
       )}
 
       {owned.length > 0 && (
@@ -113,14 +138,14 @@ export function DocumentList() {
             <button
               key={doc.id}
               onClick={() => router.push(`/documents/${doc.id}`)}
-              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left hover:bg-accent group w-full ${
-                activeId === doc.id ? "bg-accent" : ""
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left hover:bg-accent group w-full transition-colors ${
+                activeId === doc.id ? "bg-accent font-medium" : ""
               }`}
             >
               <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate flex-1">{doc.title}</span>
               <Trash2
-                className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive shrink-0"
+                className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive shrink-0 transition-opacity"
                 onClick={(e) => deleteDocument(e, doc.id)}
               />
             </button>
@@ -137,8 +162,8 @@ export function DocumentList() {
             <button
               key={doc.id}
               onClick={() => router.push(`/documents/${doc.id}`)}
-              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left hover:bg-accent w-full ${
-                activeId === doc.id ? "bg-accent" : ""
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left hover:bg-accent w-full transition-colors ${
+                activeId === doc.id ? "bg-accent font-medium" : ""
               }`}
             >
               <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />

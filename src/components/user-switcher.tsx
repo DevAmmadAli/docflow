@@ -8,10 +8,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Check, Loader2 } from "lucide-react";
 
 export function UserSwitcher() {
-  const { currentUser, users, switchUser } = useCurrentUser();
+  const { currentUser, users, switchUser, loading } = useCurrentUser();
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 px-2 py-1.5">
+        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">Loading...</span>
+      </div>
+    );
+  }
 
   if (!currentUser) return null;
 
@@ -22,7 +31,7 @@ export function UserSwitcher() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent w-full text-left">
+      <DropdownMenuTrigger className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent w-full text-left transition-colors">
         <Avatar className="h-7 w-7">
           <AvatarFallback className="text-xs bg-primary text-primary-foreground">
             {initials}
@@ -30,6 +39,9 @@ export function UserSwitcher() {
         </Avatar>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{currentUser.name}</p>
+          <p className="text-xs text-muted-foreground truncate">
+            {currentUser.email}
+          </p>
         </div>
         <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
       </DropdownMenuTrigger>
@@ -48,11 +60,11 @@ export function UserSwitcher() {
                   .join("")}
               </AvatarFallback>
             </Avatar>
-            <span>{user.name}</span>
+            <div className="flex-1 min-w-0">
+              <span className="text-sm">{user.name}</span>
+            </div>
             {user.id === currentUser.id && (
-              <span className="ml-auto text-xs text-muted-foreground">
-                Current
-              </span>
+              <Check className="h-3.5 w-3.5 text-primary shrink-0" />
             )}
           </DropdownMenuItem>
         ))}
