@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
+import { DocEditor } from "@/features/editor/editor";
 import type { DocumentInfo } from "@/types";
 import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
@@ -35,20 +36,18 @@ export default function DocumentPage() {
     return () => { cancelled = true; };
   }, [id]);
 
-  const saveTitle = useCallback(
-    async (newTitle: string) => {
+  const saveDocument = useCallback(
+    async (updates: { title?: string; content?: unknown }) => {
       setSaving(true);
       try {
         const res = await fetch(`/api/documents/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: newTitle }),
+          body: JSON.stringify(updates),
         });
         if (!res.ok) throw new Error();
-        const updated = await res.json();
-        setDoc((prev) => (prev ? { ...prev, ...updated } : prev));
       } catch {
-        toast.error("Failed to save title");
+        toast.error("Failed to save");
       } finally {
         setSaving(false);
       }
@@ -61,14 +60,21 @@ export default function DocumentPage() {
     setTitle(newTitle);
     if (saveTimeout.current) clearTimeout(saveTimeout.current);
     saveTimeout.current = setTimeout(() => {
-      if (newTitle.trim()) saveTitle(newTitle);
+      if (newTitle.trim()) saveDocument({ title: newTitle });
     }, 500);
   };
+
+  const handleContentSave = useCallback(
+    (content: unknown) => {
+      saveDocument({ content });
+    },
+    [saveDocument]
+  );
 
   return (
     <div className="flex h-full">
       <Sidebar />
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -100,11 +106,7 @@ export default function DocumentPage() {
                 )}
               </div>
             </header>
-            <div className="flex-1 p-6">
-              <p className="text-muted-foreground text-sm">
-                Editor will be added in Phase 3.
-              </p>
-            </div>
+            <DocEditor content={doc.content} onSave={handleContentSave} />
           </>
         )}
       </main>

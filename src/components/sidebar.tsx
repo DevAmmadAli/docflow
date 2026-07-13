@@ -2,6 +2,7 @@
 
 import { UserSwitcher } from "@/components/user-switcher";
 import { DocumentList } from "@/components/document-list";
+import { UploadDialog } from "@/features/upload/upload-dialog";
 import { Separator } from "@/components/ui/separator";
 import { FileText } from "lucide-react";
 
@@ -19,7 +20,8 @@ export function Sidebar() {
         <DocumentList />
       </div>
       <Separator />
-      <div className="p-3">
+      <div className="p-3 space-y-1">
+        <UploadDialog />
         <UserSwitcher />
       </div>
     </aside>
